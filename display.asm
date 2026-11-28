@@ -1,14 +1,16 @@
-# Name: Manav Patel
-# Module: Colors and Grid Redraw
+# Name: Manav Patel (Person 5)
+# Module: Colors, Grid Redraw, and Animations
 
 # color_for: $a0 = number, $v0 = color
 # redraw_grid: no input or output
 # print_legend: no input or output
+# play_end_animation: $a0 = 1 win, 0 lose
 
 .text
 .globl color_for
 .globl redraw_grid
 .globl print_legend
+.globl play_end_animation
 
 color_for:
     addi $sp, $sp, -8
@@ -111,4 +113,111 @@ print_legend:
     li $v0, 4
     la $a0, legend_text
     syscall
+    jr $ra
+    
+    
+# play_end_animation
+
+play_end_animation:
+    addi $sp, $sp, -20
+    sw $ra, 16($sp)
+    sw $s0, 12($sp)
+    sw $s1, 8($sp)
+    sw $s2, 4($sp)
+    sw $s3, 0($sp)
+
+    beq $a0, $zero, anim_lose
+
+anim_win:
+    lw $s0, secret
+    li $s1, 4
+
+win_flash:
+    move $a0, $s0
+    li $a1, 0x0000FFFF
+    jal draw_cell
+
+    li $v0, 32
+    li $a0, 150
+    syscall
+
+    move $a0, $s0
+    li $a1, 0x00FFFFFF
+    jal draw_cell
+
+    li $v0, 32
+    li $a0, 150
+    syscall
+
+    addi $s1, $s1, -1
+    bgtz $s1, win_flash
+
+    move $a0, $s0
+    li $a1, 0x0000FFFF
+    jal draw_cell
+
+    li $s2, 1
+
+win_wave:
+    bgt $s2, 100, anim_done
+
+    move $a0, $s2
+    jal color_for
+
+    li $t0, 0x0033CC33
+    beq $v0, $t0, wave_draw
+
+    li $t0, 0x00FFCC00
+    bne $v0, $t0, wave_next
+
+wave_draw:
+    move $a0, $s2
+    li $a1, 0x0033CC33
+    jal draw_cell
+
+    li $v0, 32
+    li $a0, 20
+    syscall
+
+wave_next:
+    addi $s2, $s2, 1
+    j win_wave
+
+anim_lose:
+    li $s2, 1
+    li $s3, 0
+
+lose_loop:
+    bgt $s2, 100, lose_reveal
+
+    move $a0, $s2
+    li $a1, 0x00CC0000
+    jal draw_cell
+
+    addi $s3, $s3, 1
+    li $t0, 10
+    bne $s3, $t0, lose_next
+
+    li $s3, 0
+
+    li $v0, 32
+    li $a0, 80
+    syscall
+
+lose_next:
+    addi $s2, $s2, 1
+    j lose_loop
+
+lose_reveal:
+    lw $a0, secret
+    li $a1, 0x0000FFFF
+    jal draw_cell
+
+anim_done:
+    lw $s3, 0($sp)
+    lw $s2, 4($sp)
+    lw $s1, 8($sp)
+    lw $s0, 12($sp)
+    lw $ra, 16($sp)
+    addi $sp, $sp, 20
     jr $ra
