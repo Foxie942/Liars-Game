@@ -10,34 +10,28 @@ main_correct: .asciiz "Correct! You found the secret number!\n"
 .text
 .globl main
 
-# main: program entry point; runs the title screen, setup, and game rounds
+# main: runs the title screen, setup, and game rounds
 main:
-    # ------------------------------------------------
-    # INITIAL SETUP
-    # ------------------------------------------------
-    
+    # Initialize the title screen and opening instructions
+
     jal title_screen
 
     jal print_rules
     jal choose_difficulty
 
-    # (The RNG seeds itself on first use; see Random Number Generator.asm)
-
-# ====================================================
-# START A NEW ROUND
-# ====================================================
+# Start of a new round
 
 round_start:
 
     # Reset guesses, hints, score, and tracking
     jal reset_game
 
-    # Generate secret number, always in 1..100 (inclusive)
+    # Generate secret number between 1 and 100
     jal random_generator
     sw $v0, secret
 
     # Randomly select which guess index will lie
-    # lieIndex is zero-based: 0..maxGuesses-1
+    # lieIndex is zero-based
     jal random_lie_index
     sw $v0, lieIndex
 
@@ -48,9 +42,7 @@ round_start:
     jal redraw_grid
 
 
-# ====================================================
-# MAIN GAME LOOP
-# ====================================================
+# Main game loop
 
 game_loop:
 
@@ -70,9 +62,7 @@ game_loop:
 
     beq $s0, $t0, round_won
 
-    # ------------------------------------------------
-    # DETERMINE THE TRUTHFUL HINT
-    # ------------------------------------------------
+    # Determine the truthful hint
 
     blt $s0, $t0, truthful_higher
 
@@ -86,9 +76,7 @@ truthful_higher:
     li $s1, 1
 
 
-    # ------------------------------------------------
-    # CHECK WHETHER THIS GUESS SHOULD BE A LIE
-    # ------------------------------------------------
+    # Check whether this guess should be a lie
 
 check_for_lie:
 
@@ -101,15 +89,12 @@ check_for_lie:
     # Reverse the truthful hint
     subu $s1, $zero, $s1
 
-    # Remember that a lie was shown this round (NOT that the player
-    # caught it; call_the_lie sets lieCaught for that)
+    # Remember that the lie was used
     li $t2, 1
     sw $t2, lieTold
 
 
-    # ------------------------------------------------
-    # DISPLAY THE HINT
-    # ------------------------------------------------
+    # Display the hint
 
 display_hint:
 
@@ -121,9 +106,7 @@ display_hint:
     la $a0, main_lower
     syscall
 
-    # Sound matches the DISPLAYED hint (after any lie), so it never
-    # gives the lie away. play_sound only clobbers $a*, $v0, $t0, $t1;
-    # $s0/$s1 (guess, hint) are preserved.
+    # Play the sound for the displayed hint
     li $a0, SND_LOWER
     jal play_sound
 
@@ -139,9 +122,7 @@ display_higher:
     jal play_sound
 
 
-    # ------------------------------------------------
-    # SAVE GUESS AND UPDATE TRACKING
-    # ------------------------------------------------
+    # Save guess and update tracking
 
 save_guess:
 
@@ -165,9 +146,7 @@ save_guess:
     j game_loop
 
 
-# ====================================================
-# PLAYER WINS
-# ====================================================
+# Player wins
 
 round_won:
 
@@ -189,26 +168,22 @@ round_won:
 
     jal redraw_grid
 
-    # Win animation (needs the final grid and secret, so it runs after
-    # the redraw and before the text end screen)
+    # Win animation
     li $a0, 1
     jal play_end_animation
 
     # End game with win argument = 1
-    # (end_game also runs call_the_lie and scoring)
     li $a0, 1
     jal end_game
 
     j after_round
 
 
-# ====================================================
-# PLAYER LOSES
-# ====================================================
+# Player loses
 
 round_lost:
 
-    # Lose animation (the grid is already current from the last guess)
+    # Lose animation
     li $a0, 0
     jal play_end_animation
 
@@ -217,14 +192,9 @@ round_lost:
     jal end_game
 
 
-# ====================================================
-# ASK WHETHER TO PLAY AGAIN
-# ====================================================
+# Ask whether to play again
 
 after_round:
-
-    # call_the_lie is NOT called here: end_game already calls it before
-    # scoring, so calling it again would ask the player twice.
 
     jal ask_play_again
 
@@ -235,9 +205,7 @@ after_round:
     j round_start
 
 
-# ====================================================
-# EXIT
-# ====================================================
+# Exit
 
 exit_game:
 

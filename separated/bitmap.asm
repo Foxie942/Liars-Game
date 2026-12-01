@@ -246,8 +246,7 @@ ts_cell:
         li      $v0, 4
         la      $a0, prompt
         syscall
-        # Wait for Enter: read a whole line (any text, or just Enter), the
-        # same way input.asm reads. More reliable than syscall 12 here.
+        # wait for Enter
         li      $v0, 8
         la      $a0, title_buf
         li      $a1, 64

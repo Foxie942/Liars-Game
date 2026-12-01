@@ -6,16 +6,16 @@
 .eqv UNUSED_BONUS 10
 .eqv LIE_BONUS 25
 .eqv WIN_BONUS 50
-.eqv SND_WIN 1          # Replace with shared project sound constants
+.eqv SND_WIN 1
 .eqv SND_LOSE 2
-# ID 3 is reserved for an invalid-entry sound (see input.asm comment).
-.eqv SND_HIGHER 4       # single high note: hint says "Higher"
-.eqv SND_LOWER 5        # single low note: hint says "Lower"
+# 3 is left for the invalid entry sound
+.eqv SND_HIGHER 4
+.eqv SND_LOWER 5
 
-# Valid range for the secret number and for every guess (inclusive).
+# range of the secret number and guesses
 .eqv MIN_NUMBER 1
 .eqv MAX_NUMBER 100
 
-# guesses[] and hints[] hold up to 12 words (Easy = 12 guesses is the cap).
+# guesses and hints hold up to 12 entries (easy)
 .eqv GUESS_ARRAY_BYTES 48   # 12 * 4
 .eqv RULEOUT_BYTES 400      # 100 cells * 4

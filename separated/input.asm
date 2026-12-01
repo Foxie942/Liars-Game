@@ -5,7 +5,7 @@
 # Author: Kalan Sims
 # Designed to integrate with the uploaded group source as of Nov 18, 2026.
 #
-# SHARED DATA (defined by Person 6's endgame.asm in the current upload):
+# SHARED DATA
 #   guessCount, maxGuesses, difficulty, guesses, hints, ruleOut,
 #   score, lieTold, lieCaught
 

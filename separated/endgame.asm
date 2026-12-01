@@ -3,21 +3,17 @@
 # Author: Micah Gordon (P6)
 # Module: Hint log, end screen, score
 #
-# Requires shared.asm (constants + shared data).
+# print_round_summary: no args
+# end_game: $a0 = 1 won / 0 lost
 #
-# Public procedures (.globl):
-#   print_round_summary:  no args; prints all nonzero hints on one line
-#   end_game:             $a0 = 1 won / 0 lost; full end-of-round sequence
-#
-# end_game order:
-#   1. result message + sound
-#   2. if lie_reached (tracking.asm): print_history with the marker HIDDEN,
-#      so the player can see the numbered guesses (skipped if no lie was shown)
-#   3. call_the_lie (tracking.asm): asks the player; sets lieCaught = 1 ONLY
-#      if they identified the lie correctly
-#   4. print_history with the marker SHOWN: reveals the lie only AFTER the
-#      player has answered
-#   5. compute_score + breakdown (so the lie bonus is in the total)
+# end_game steps:
+#   1. print the win or lose message and play the sound
+#   2. if a lie was shown, print the numbered guesses without marking the lie
+#   3. call_the_lie asks which guess was the lie (sets lieCaught if correct)
+#   4. print the history again, now marking the lie
+#   5. compute_score, then print the breakdown and total
+# The lie is only marked after the player has answered, and the score is
+# computed after the question so the lie bonus is included.
 
 .data
 summaryText: .asciiz "Hints so far: "
@@ -87,11 +83,9 @@ summary_done:
     syscall
     jr $ra
 
-# print_history ($a0 = show lie marker: 1 show, 0 hide)
+# print_history ($a0 = 1 to mark the lie, 0 to hide it)
 # Prints one line per guess; lieIndex is zero-based.
-# The LIE marker is only printed when $a0 = 1, and only for a guess that
-# received a nonzero hint: a correct guess (hint 0) is never a lie, even if
-# it sits at lieIndex. Pass 0 to list the guesses without giving the lie away.
+# A correct guess is never marked as the lie.
 print_history:
     move $t8, $a0
     li $t0, 0
@@ -128,9 +122,9 @@ history_correct:
 history_hint:
     li $v0, 4
     syscall
-    beqz $t8, history_newline       # marker hidden by the caller
-    beqz $t3, history_newline       # correct guess: never a lie
-    bne $t0, $t7, history_newline   # not the scheduled lie
+    beqz $t8, history_newline       # marker hidden
+    beqz $t3, history_newline       # correct guess
+    bne $t0, $t7, history_newline   # not the lie
     li $v0, 4
     la $a0, lieText
     syscall
@@ -145,8 +139,7 @@ history_done:
 
 # unused_guesses (win/loss) -> count
 # args: $a0 = 1 if won, 0 if lost
-# return: $v0 = max(maxGuesses - guessCount, 0) on a win, 0 on a loss
-# Single source of truth for compute_score and the printed breakdown.
+# return: $v0 = maxGuesses - guessCount on a win (minimum 0), 0 on a loss
 unused_guesses:
     move $v0, $zero
     beqz $a0, unused_guesses_done
@@ -161,26 +154,42 @@ unused_guesses_done:
 # compute_score (win/loss) -> score [int]
 # args: $a0 = 1 if won, 0 if lost
 # return: $v0 = score (also stored in score)
-# lieCaught must already reflect whether the player caught the lie.
+# Also stores each score part for print_breakdown (see data.asm).
 compute_score:
     addiu $sp, $sp, -8
     sw $ra, 4($sp)
     sw $s0, 0($sp)
-    li $s0, 0
-    beqz $a0, compute_score_lie_bonus
-    li $s0, WIN_BONUS
-    jal unused_guesses              # $a0 is still 1 here
+    move $s0, $a0                   # win flag
+
+    sw $zero, scoreWin
+    sw $zero, scoreUnusedCount
+    sw $zero, scoreUnusedPoints
+    sw $zero, scoreLie
+
+    beqz $s0, compute_score_lie_bonus   # loss: no win or unused points
+    li $t0, WIN_BONUS
+    sw $t0, scoreWin
+    move $a0, $s0
+    jal unused_guesses
+    sw $v0, scoreUnusedCount
     li $t0, UNUSED_BONUS
     mult $v0, $t0
     mflo $t0
-    addu $s0, $s0, $t0
+    sw $t0, scoreUnusedPoints
 compute_score_lie_bonus:
     lw $t0, lieCaught
-    beqz $t0, compute_difficulty_multiplier
-    addiu $s0, $s0, LIE_BONUS
-compute_difficulty_multiplier:
+    beqz $t0, compute_score_total
+    li $t0, LIE_BONUS
+    sw $t0, scoreLie
+compute_score_total:
     lw $t0, difficulty
-    mult $s0, $t0
+    sw $t0, scoreMult
+    lw $t1, scoreWin
+    lw $t2, scoreUnusedPoints
+    lw $t3, scoreLie
+    addu $t1, $t1, $t2
+    addu $t1, $t1, $t3
+    mult $t1, $t0
     mflo $v0
     sw $v0, score
     lw $s0, 0($sp)
@@ -190,7 +199,6 @@ compute_difficulty_multiplier:
 
 # end_game (win/loss)
 # args: $a0 = 1 if won, 0 if lost
-# See the order of steps in the file header.
 end_game:
     addiu $sp, $sp, -12
     sw $ra, 8($sp)
@@ -198,26 +206,31 @@ end_game:
     sw $s1, 0($sp)
     move $s0, $a0
 
+    # Win or lose message and sound
     move $a0, $s0
-    jal print_result                # message + sound
+    jal print_result
 
-    # Only if the lie question will actually be asked: show the numbered
-    # guesses first (marker hidden) so the player can pick a guess number.
+    # If the lie will be asked about, show the guesses without the marker first
+    # so the player can pick a guess number
     jal lie_reached
     beqz $v0, end_game_ask_lie
     li $a0, 0
     jal print_history
 
+    # Ask which guess was the lie (skipped if no lie was shown)
 end_game_ask_lie:
-    jal call_the_lie                # player answers BEFORE the lie is revealed
-    li $a0, 1
-    jal print_history               # now it is safe to show the LIE marker
+    jal call_the_lie
 
+    # Print the history again, now marking the lie
+    li $a0, 1
+    jal print_history
+
+    # Score is computed after the lie question so the lie bonus is included
     move $a0, $s0
-    jal compute_score               # uses lieCaught set by call_the_lie
+    jal compute_score
     move $s1, $v0
 
-    move $a0, $s0
+    # Print the score breakdown, then the total
     jal print_breakdown
     move $a0, $s1
     jal print_total
@@ -264,38 +277,27 @@ print_result_done:
     addiu $sp, $sp, 4
     jr $ra
 
-# print_breakdown (win/loss)
-# args: $a0 = 1 if won, 0 if lost
-# Prints the score components; values come from the same sources as
-# compute_score (unused_guesses, lieCaught, difficulty).
+# print_breakdown: no args
+# Prints the score parts stored by compute_score, so call it after.
 print_breakdown:
-    addiu $sp, $sp, -12
-    sw $ra, 8($sp)
-    sw $s0, 4($sp)
-    sw $s1, 0($sp)
-    move $s0, $a0
+    addiu $sp, $sp, -4
+    sw $ra, 0($sp)
 
     # Win bonus
     li $v0, 4
     la $a0, winBonusText
     syscall
-    li $a0, 0
-    beqz $s0, print_breakdown_win_bonus
-    li $a0, WIN_BONUS
-print_breakdown_win_bonus:
     li $v0, 1
+    lw $a0, scoreWin
     syscall
     jal print_newline
 
-    # Unused guesses: n x UNUSED_BONUS = product
-    move $a0, $s0
-    jal unused_guesses
-    move $s1, $v0
+    # Unused guesses
     li $v0, 4
     la $a0, unusedText
     syscall
     li $v0, 1
-    move $a0, $s1
+    lw $a0, scoreUnusedCount
     syscall
     li $v0, 4
     la $a0, timesText
@@ -306,10 +308,8 @@ print_breakdown_win_bonus:
     li $v0, 4
     la $a0, equalsText
     syscall
-    li $t0, UNUSED_BONUS
-    mult $s1, $t0
-    mflo $a0
     li $v0, 1
+    lw $a0, scoreUnusedPoints
     syscall
     jal print_newline
 
@@ -317,12 +317,8 @@ print_breakdown_win_bonus:
     li $v0, 4
     la $a0, lieBonusText
     syscall
-    li $a0, 0
-    lw $t0, lieCaught
-    beqz $t0, print_breakdown_lie_bonus
-    li $a0, LIE_BONUS
-print_breakdown_lie_bonus:
     li $v0, 1
+    lw $a0, scoreLie
     syscall
     jal print_newline
 
@@ -331,9 +327,9 @@ print_breakdown_lie_bonus:
     la $a0, difficultyText
     syscall
     li $v0, 1
-    lw $a0, difficulty
+    lw $a0, scoreMult
     syscall
-    lw $t0, difficulty
+    lw $t0, scoreMult
     li $t1, EASY
     beq $t0, $t1, print_breakdown_easy
     li $t1, HARD
@@ -350,10 +346,8 @@ print_breakdown_difficulty:
     syscall
     jal print_newline
 
-    lw $s1, 0($sp)
-    lw $s0, 4($sp)
-    lw $ra, 8($sp)
-    addiu $sp, $sp, 12
+    lw $ra, 0($sp)
+    addiu $sp, $sp, 4
     jr $ra
 
 # print_total (score)

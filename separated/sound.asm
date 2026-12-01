@@ -1,18 +1,16 @@
 .include "constants.asm"
 
-# Sound module. Requires shared.asm (SND_WIN, SND_LOSE, SND_HIGHER, SND_LOWER).
+# Sound module
 #
-# play_sound: $a0 = SND_WIN, SND_LOSE, SND_HIGHER or SND_LOWER; no return value.
-# Unknown IDs are ignored. Uses MARS syscall 33 (MIDI out, waits for the
-# note to finish) so notes play one after another. Clobbers $a0-$a3, $v0, $t0.
+# play_sound: $a0 = SND_WIN, SND_LOSE, SND_HIGHER or SND_LOWER
+# Unknown IDs are ignored. Uses syscall 33 so each note finishes before the next.
 
 .text
 .globl play_sound
 
-# play_sound ($a0 = sound ID)
-# Plays the note(s) for the given ID; see the file header.
+# play_sound: $a0 = sound ID
 play_sound:
-    move $t0, $a0               # keep the sound ID; syscalls overwrite $a0
+    move $t0, $a0               # keep the ID, the syscall overwrites $a0
     li $a1, 150                 # note length in ms
     li $a2, 0                   # instrument (piano)
     li $a3, 100                 # volume
@@ -26,7 +24,7 @@ play_sound:
     beq $t0, $t1, sound_higher
     li $t1, SND_LOWER
     beq $t0, $t1, sound_lower
-    jr $ra                      # unknown ID: do nothing
+    jr $ra                      # unknown ID
 
 sound_higher:                   # one high note
     li $a0, 84

@@ -121,8 +121,7 @@ cl_no:    .asciiz "Nope, the lie was guess "
 cl_end:   .asciiz ".\n"
 
         .text
-# lie_reached: no input, returns $v0 = 1 if a lie was actually shown this
-# round (so call_the_lie will ask), else 0. Clobbers $t0-$t3.
+# lie_reached: returns $v0 = 1 if a lie was shown this round, else 0
 lie_reached:
         lw   $t0, lieIndex          # which guess was the lie (0-based)
         lw   $t1, guessCount
