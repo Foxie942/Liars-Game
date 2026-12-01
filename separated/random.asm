@@ -9,7 +9,7 @@
 rng_seeded: .word 0
 
 .text
-.globl random_generator, random_lie_index
+.globl random_generator, random_lie_index, random_range
 
 # seed_random: seeds the generator from the clock the first time it runs
 seed_random:

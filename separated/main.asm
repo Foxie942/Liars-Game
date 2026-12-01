@@ -39,7 +39,13 @@ round_start:
     jal print_legend
 
     # Clear the title screen graphics
-    jal clear_display
+    #jal clear_display
+    jal animate_dust_wipe
+
+    # Delay timing
+    li $v0, 32
+    li $a0, 800
+    syscall
 
     # Draw the initial grid
     jal redraw_grid
