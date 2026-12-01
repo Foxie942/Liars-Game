@@ -1,6 +1,6 @@
 # Liars-Game
-A game that generates a random number and the user must guess the number while given hints from the computer.\
-There are three difficulty settings: easy, medium and hard. With an increase in difficulty correlating to the number of guesses the player gets. The player must\ pick a number 1-100, after which, they are given a response of either higher or lower(or correct if they guesses the correct number), however, throughout the game,\ one of these hints will be false, and it is up to the player to discern which hints are true and which one is a lie.\
+A game that generates a random number and the user must guess the number while given hints from the computer.
+There are three difficulty settings: easy, medium and hard. With an increase in difficulty correlating to the number of guesses the player gets. The player must pick a number 1-100, after which, they are given a response of either higher or lower(or correct if they guesses the correct number), however, throughout the game, one of these hints will be false, and it is up to the player to discern which hints are true and which one is a lie.
 
 Starting Game:\
 -Open the file liars_game in MARS\
