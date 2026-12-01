@@ -35,7 +35,7 @@ prompt:         .asciiz "\n=== LIAR'S NUMBER ===\nPress Enter to start\n"
 title_buf:      .space  64
 
         .text
-        .globl  draw_cell, draw_outline, title_screen
+        .globl  clear_display, draw_cell, draw_outline, title_screen
 
 # clear_display: fill the whole screen with BG
 clear_display:

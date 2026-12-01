@@ -38,6 +38,9 @@ round_start:
     # Display the grid legend
     jal print_legend
 
+    # Clear the title screen graphics
+    jal clear_display
+
     # Draw the initial grid
     jal redraw_grid
 

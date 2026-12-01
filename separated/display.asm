@@ -159,21 +159,14 @@ win_flash:
     li $a1, 0x0000FFFF
     jal draw_cell
 
+    # Clear the screen, then fill every cell green one by one
+    jal clear_display
+
     li $s2, 1
 
 win_wave:
-    bgt $s2, 100, anim_done
+    bgt $s2, 100, win_reveal
 
-    move $a0, $s2
-    jal color_for
-
-    li $t0, 0x0033CC33
-    beq $v0, $t0, wave_draw
-
-    li $t0, 0x00FFCC00
-    bne $v0, $t0, wave_next
-
-wave_draw:
     move $a0, $s2
     li $a1, 0x0033CC33
     jal draw_cell
@@ -182,9 +175,15 @@ wave_draw:
     li $a0, 20
     syscall
 
-wave_next:
     addi $s2, $s2, 1
     j win_wave
+
+win_reveal:
+    lw $a0, secret
+    li $a1, 0x0000FFFF
+    jal draw_cell
+
+    j anim_done
 
 anim_lose:
     li $s2, 1
