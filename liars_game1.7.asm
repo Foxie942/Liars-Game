@@ -569,7 +569,8 @@ arrowText: .asciiz " -> "
 higherText: .asciiz "Higher"
 lowerText: .asciiz "Lower"
 correctText: .asciiz "Correct"
-lieText: .asciiz " <-- LIE"
+# lieText is muted, as pointing out the lie after the game spoils the guess lie feature.
+# lieText: .asciiz " <-- LIE"
 winText: .asciiz "You got it in "
 winEndText: .asciiz " guesses!\n"
 loseText: .asciiz "Out of guesses! The number was "
@@ -666,7 +667,7 @@ history_hint:
     syscall
     bne $t0, $t7, history_newline
     li $v0, 4
-    la $a0, lieText
+ #  la $a0, lieText
     syscall
 history_newline:
     li $v0, 4
