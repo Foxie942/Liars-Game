@@ -1,8 +1,10 @@
+.include "constants.asm"
+
 # tracking.asm - Person 3 - Trinity Stamps 
 # Hink tracking and rule out for Liar's Number Game 
 
         .text
-        .globl record_guess, update_counts, is_guessed, count_possible, call_the_lie
+        .globl record_guess, update_counts, is_guessed, lie_reached, call_the_lie
 
 # record_guess: $a0 = guess, $a1 = hint 
 record_guess:
@@ -119,16 +121,29 @@ cl_no:    .asciiz "Nope, the lie was guess "
 cl_end:   .asciiz ".\n"
 
         .text
-call_the_lie:
+# lie_reached: returns $v0 = 1 if a lie was shown this round, else 0
+lie_reached:
         lw   $t0, lieIndex          # which guess was the lie (0-based)
         lw   $t1, guessCount
-        bge  $t0, $t1, cl_never     # game ended before the lie round
+        bge  $t0, $t1, lr_no        # game ended before the lie round
 
         la   $t2, hints             # was the lie-round guess correct?
         sll  $t3, $t0, 2
         add  $t2, $t2, $t3
         lw   $t2, 0($t2)
-        beq  $t2, $zero, cl_never   # won on that guess: no lie happened
+        beq  $t2, $zero, lr_no      # won on that guess: no lie happened
+        li   $v0, 1
+        jr   $ra
+lr_no:
+        li   $v0, 0
+        jr   $ra
+
+# call_the_lie: no input; asks which guess was the lie, sets lieCaught if right
+call_the_lie:
+        addi $sp, $sp, -4
+        sw   $ra, 0($sp)
+        jal  lie_reached
+        beq  $v0, $zero, cl_never   # lie never came up: skip the question
 
 cl_ask:
         li   $v0, 4
@@ -151,11 +166,11 @@ cl_ask:
         bne  $v0, $t0, cl_wrong
 
         li   $t2, 1                 # correct!
-        sw   $t2, lieCalled
+        sw   $t2, lieCaught         # player identified the lie
         li   $v0, 4
         la   $a0, cl_yes
         syscall
-        jr   $ra
+        j    cl_return
 
 cl_wrong:
         li   $v0, 4
@@ -167,10 +182,13 @@ cl_wrong:
         li   $v0, 4
         la   $a0, cl_end
         syscall
-        jr   $ra
+        j    cl_return
 
 cl_never:
         li   $v0, 4
         la   $a0, cl_none
         syscall
+cl_return:
+        lw   $ra, 0($sp)
+        addi $sp, $sp, 4
         jr   $ra

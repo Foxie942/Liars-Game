@@ -1,3 +1,5 @@
+.include "constants.asm"
+
 # Name: Manav Patel (Person 5)
 # Module: Colors, Grid Redraw, and Animations
 
@@ -7,11 +9,11 @@
 # play_end_animation: $a0 = 1 win, 0 lose
 
 .text
-.globl color_for
 .globl redraw_grid
 .globl print_legend
 .globl play_end_animation
 
+# color_for: $a0 = number, $v0 = color
 color_for:
     addi $sp, $sp, -8
     sw $ra, 4($sp)
@@ -61,6 +63,7 @@ color_done:
     jr $ra
 
 
+# redraw_grid: no input or output
 redraw_grid:
     addi $sp, $sp, -12
     sw $ra, 8($sp)
@@ -109,6 +112,7 @@ redraw_done:
 legend_text: .asciiz "\nGrid Color Legend:\nGray: Already guessed\nGreen: No hints rule it out\nYellow: One hint rules it out\nOrange: Two hints rule it out\nRed: Three or more hints rule it out\nBlue outline: Last guess\n"
 
 .text
+# print_legend: no input or output
 print_legend:
     li $v0, 4
     la $a0, legend_text
@@ -116,8 +120,7 @@ print_legend:
     jr $ra
     
     
-# play_end_animation
-
+# play_end_animation: $a0 = 1 win, 0 lose
 play_end_animation:
     addi $sp, $sp, -20
     sw $ra, 16($sp)
@@ -156,6 +159,7 @@ win_flash:
     li $a1, 0x0000FFFF
     jal draw_cell
 
+    # Clear the screen, then fill every cell green one by one
     jal clear_display
 
     li $s2, 1

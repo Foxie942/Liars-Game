@@ -1,11 +1,13 @@
+.include "constants.asm"
+
 # Liar's Number - Person 7 (Input, Menus, Replay)
 # File: input.asm
 # Author: Kalan Sims
 # Designed to integrate with the uploaded group source as of Nov 18, 2026.
 #
-# SHARED DATA (defined by Person 6's endgame.asm in the current upload):
+# SHARED DATA
 #   guessCount, maxGuesses, difficulty, guesses, hints, ruleOut,
-#   score, lieCalled
+#   score, lieTold, lieCaught
 
 #
 # Public procedures (called by Person 1's main loop):
@@ -180,7 +182,8 @@ p7_replay_done:
 reset_game:
     sw    $zero, guessCount
     sw    $zero, score
-    sw    $zero, lieCalled
+    sw    $zero, lieTold
+    sw    $zero, lieCaught
 
     la    $t0, guesses
     la    $t1, hints

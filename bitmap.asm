@@ -1,3 +1,5 @@
+.include "constants.asm"
+
 # bitmap.asm - Liar's Number
 # Finley Sullivan (Person 4) - bitmap drawing + title screen
 #
@@ -7,15 +9,16 @@
 # cell_xy      a0=n            v0=x, v1=y   top-left unit of cell n
 # unit_addr    a0=x, a1=y      v0=address
 # fill_rect    a0=x, a1=y, a2=size, a3=color
+# fill_rect_index  a0=index, a1=size, a2=color   wrapper using linear pixel index
 # draw_cell    a0=n, a1=color             ignores n outside 1-100 per game rules
 # draw_outline a0=n, a1=color             ignores n outside 1-100 per game rules
 # title_screen                          draws title, waits for Enter to start the game
 # draw_glyph   a0=glyph addr, a1=x, a2=y, a3=color  (scale in glyph_scale)
 
-        .eqv    BASE    0x10008000
-        .eqv    BG      0x00202020
+.eqv    BASE    0x10008000
+.eqv    BG      0x00202020
 
-        .data
+.data
 glyph_scale:    .word   2
 
 # 5x7 letters, one word per row
@@ -30,11 +33,12 @@ border_colors:  .word   0x0033CC33, 0x00FFCC00, 0x00FF6600, 0x00CC0000
 row_colors:     .word   0x0033CC33, 0x0033CC33, 0x00FFCC00, 0x00606060, 0x0033CC33
                 .word   0x00FFCC00, 0x00FF6600, 0x00CC0000, 0x00606060, 0x00FFCC00
 prompt:         .asciiz "\n=== LIAR'S NUMBER ===\nPress Enter to start\n"
+title_buf:      .space  64
 
         .text
-        .globl  clear_display, cell_xy, unit_addr, fill_rect
-        .globl  draw_cell, draw_outline, title_screen, draw_glyph
+        .globl  clear_display, draw_cell, draw_outline, title_screen, fill_rect_index
 
+# clear_display: fill the whole screen with BG
 clear_display:
         li      $t0, BASE
         li      $t1, 4096
@@ -69,6 +73,41 @@ unit_addr:
         add     $v0, $v0, $t0
         jr      $ra
 
+# fill_rect_index: a0=index, a1=size, a2=color; wrapper that converts pixel index to x/y
+# index is a linear pixel coordinate (0-4095 for a 64x64 display)
+# Converts linear index to x/y coordinates: x = index % 64, y = index / 64
+# Example: index=65 -> x=1, y=1; index=0 -> x=0, y=0; index=128 -> x=0, y=2
+fill_rect_index:
+        addi    $sp, $sp, -16
+        sw      $ra, 12($sp)
+        sw      $s0, 8($sp)
+        sw      $s1, 4($sp)
+        sw      $s2, 0($sp)
+        
+        move    $s0, $a1        # save size
+        move    $s1, $a2        # save color
+        
+        # Convert index to x/y
+        li      $t0, 64
+        div     $a0, $t0        # index / 64
+        mflo    $s2             # y = quotient
+        mfhi    $t1             # x = remainder
+        
+        # Call fill_rect with converted coordinates
+        move    $a0, $t1        # x
+        move    $a1, $s2        # y
+        move    $a2, $s0        # size
+        move    $a3, $s1        # color
+        jal     fill_rect
+        
+        lw      $s2, 0($sp)
+        lw      $s1, 4($sp)
+        lw      $s0, 8($sp)
+        lw      $ra, 12($sp)
+        addi    $sp, $sp, 16
+        jr      $ra
+
+# fill_rect: a0=x, a1=y, a2=size, a3=color; fills a size x size square
 fill_rect:
         li      $t3, BASE
         li      $t0, 0          # row
@@ -92,6 +131,7 @@ fr_next:
 fr_done:
         jr      $ra
 
+# draw_cell: a0=n, a1=color; fills cell n (ignores n outside 1-100)
 draw_cell:
         addi    $sp, $sp, -8
         sw      $ra, 4($sp)
@@ -141,6 +181,7 @@ do_ret:
         addi    $sp, $sp, 8
         jr      $ra
 
+# title_screen: draws title, waits for Enter to start the game
 title_screen:
         addi    $sp, $sp, -16
         sw      $ra, 12($sp)
@@ -240,10 +281,11 @@ ts_cell:
         li      $v0, 4
         la      $a0, prompt
         syscall
-ts_wait:
-        li      $v0, 12
+        # wait for Enter
+        li      $v0, 8
+        la      $a0, title_buf
+        li      $a1, 64
         syscall
-        bne     $v0, 10, ts_wait
 
         lw      $s2, 0($sp)
         lw      $s1, 4($sp)
@@ -252,6 +294,7 @@ ts_wait:
         addi    $sp, $sp, 16
         jr      $ra
 
+# draw_glyph: a0=glyph addr, a1=x, a2=y, a3=color (scale in glyph_scale)
 draw_glyph:
         addi    $sp, $sp, -36
         sw      $ra, 32($sp)

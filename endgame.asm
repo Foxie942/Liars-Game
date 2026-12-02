@@ -1,32 +1,21 @@
+.include "constants.asm"
+
 # Author: Micah Gordon (P6)
 # Module: Hint log, end screen, score
-# Assemble with MARS. Set TEST_MODE to 0 for project integration.
-
-.eqv EASY 1
-.eqv NORMAL 2
-.eqv HARD 3
-.eqv UNUSED_BONUS 10
-.eqv LIE_BONUS 25
-.eqv WIN_BONUS 50
-.eqv SND_WIN 1          # Replace with shared project sound constants
-.eqv SND_LOSE 2
-.eqv TEST_MODE 1       # 1 = standalone tests; 0 = integrated module
+#
+# print_round_summary: no args
+# end_game: $a0 = 1 won / 0 lost
+#
+# end_game steps:
+#   1. print the win or lose message and play the sound
+#   2. if a lie was shown, print the numbered guesses without marking the lie
+#   3. call_the_lie asks which guess was the lie (sets lieCaught if correct)
+#   4. print the history again, now marking the lie
+#   5. compute_score, then print the breakdown and total
+# The lie is only marked after the player has answered, and the score is
+# computed after the question so the lie bonus is included.
 
 .data
-.globl secret, lieIndex, guessCount, maxGuesses, difficulty, guesses, hints
-.globl ruleOut, score, lieCalled, bestScore
-secret: .word 0
-lieIndex: .word 0      # zero-based index
- guessCount: .word 0
-maxGuesses: .word 10
-difficulty: .word 2
- guesses: .space 48
-hints: .space 48       # 1 Higher, -1 Lower, 0 Correct
-ruleOut: .space 400
-score: .word 0
-lieCalled: .word 0
-bestScore: .word 0
-
 summaryText: .asciiz "Hints so far: "
 higherMark: .asciiz ">"
 lowerMark: .asciiz "<"
@@ -54,11 +43,9 @@ normalText: .asciiz " (Normal)"
 hardText: .asciiz " (Hard)"
 totalText: .asciiz "TOTAL SCORE:      "
 newBestText: .asciiz "New best!\n"
-testOneText: .asciiz "\n--- Test 1: lieIndex = 2 ---\n"
-testTwoText: .asciiz "\n--- Test 2: lieIndex = 9 ---\n"
 
 .text
-.globl print_round_summary, print_history, compute_score, end_game
+.globl print_round_summary, end_game
 
 # print_round_summary ()
 # Prints all nonzero hints for recorded guesses, on one line.
@@ -96,9 +83,11 @@ summary_done:
     syscall
     jr $ra
 
-# print_history ()
+# print_history ($a0 = 1 to mark the lie, 0 to hide it)
 # Prints one line per guess; lieIndex is zero-based.
+# A correct guess is never marked as the lie.
 print_history:
+    move $t8, $a0
     li $t0, 0
     lw $t1, guessCount
     lw $t7, lieIndex
@@ -133,7 +122,9 @@ history_correct:
 history_hint:
     li $v0, 4
     syscall
-    bne $t0, $t7, history_newline
+    beqz $t8, history_newline       # marker hidden
+    beqz $t3, history_newline       # correct guess
+    bne $t0, $t7, history_newline   # not the lie
     li $v0, 4
     la $a0, lieText
     syscall
@@ -146,43 +137,117 @@ history_newline:
 history_done:
     jr $ra
 
+# unused_guesses (win/loss) -> count
+# args: $a0 = 1 if won, 0 if lost
+# return: $v0 = maxGuesses - guessCount on a win (minimum 0), 0 on a loss
+unused_guesses:
+    move $v0, $zero
+    beqz $a0, unused_guesses_done
+    lw $t0, maxGuesses
+    lw $t1, guessCount
+    subu $v0, $t0, $t1
+    bgez $v0, unused_guesses_done
+    move $v0, $zero
+unused_guesses_done:
+    jr $ra
+
 # compute_score (win/loss) -> score [int]
 # args: $a0 = 1 if won, 0 if lost
-# return: $v0 = score
+# return: $v0 = score (also stored in score)
+# Also stores each score part for print_breakdown (see data.asm).
 compute_score:
-    li $t7, 0
-    lw $t0, difficulty
-    lw $t1, maxGuesses
-    lw $t2, guessCount
-    lw $t3, lieCalled
-    beqz $a0, compute_score_lie_bonus
-    subu $t5, $t1, $t2
-    bgez $t5, compute_score_unused_valid
-    move $t5, $zero
-compute_score_unused_valid:
-    li $t6, UNUSED_BONUS
-    mult $t6, $t5
-    mflo $t7
-    addiu $t7, $t7, WIN_BONUS
+    addiu $sp, $sp, -8
+    sw $ra, 4($sp)
+    sw $s0, 0($sp)
+    move $s0, $a0                   # win flag
+
+    sw $zero, scoreWin
+    sw $zero, scoreUnusedCount
+    sw $zero, scoreUnusedPoints
+    sw $zero, scoreLie
+
+    beqz $s0, compute_score_lie_bonus   # loss: no win or unused points
+    li $t0, WIN_BONUS
+    sw $t0, scoreWin
+    move $a0, $s0
+    jal unused_guesses
+    sw $v0, scoreUnusedCount
+    li $t0, UNUSED_BONUS
+    mult $v0, $t0
+    mflo $t0
+    sw $t0, scoreUnusedPoints
 compute_score_lie_bonus:
-    beqz $t3, compute_difficulty_multiplier
-    addiu $t7, $t7, LIE_BONUS
-compute_difficulty_multiplier:
-    mult $t7, $t0
+    lw $t0, lieCaught
+    beqz $t0, compute_score_total
+    li $t0, LIE_BONUS
+    sw $t0, scoreLie
+compute_score_total:
+    lw $t0, difficulty
+    sw $t0, scoreMult
+    lw $t1, scoreWin
+    lw $t2, scoreUnusedPoints
+    lw $t3, scoreLie
+    addu $t1, $t1, $t2
+    addu $t1, $t1, $t3
+    mult $t1, $t0
     mflo $v0
     sw $v0, score
+    lw $s0, 0($sp)
+    lw $ra, 4($sp)
+    addiu $sp, $sp, 8
     jr $ra
 
 # end_game (win/loss)
 # args: $a0 = 1 if won, 0 if lost
-# Calls play_sound with SND_WIN or SND_LOSE.
 end_game:
     addiu $sp, $sp, -12
     sw $ra, 8($sp)
     sw $s0, 4($sp)
     sw $s1, 0($sp)
     move $s0, $a0
-    beqz $s0, end_game_loss
+
+    # Win or lose message and sound
+    move $a0, $s0
+    jal print_result
+
+    # If the lie will be asked about, show the guesses without the marker first
+    # so the player can pick a guess number
+    jal lie_reached
+    beqz $v0, end_game_ask_lie
+    li $a0, 0
+    jal print_history
+
+    # Ask which guess was the lie (skipped if no lie was shown)
+end_game_ask_lie:
+    jal call_the_lie
+
+    # Print the history again, now marking the lie
+    li $a0, 1
+    jal print_history
+
+    # Score is computed after the lie question so the lie bonus is included
+    move $a0, $s0
+    jal compute_score
+    move $s1, $v0
+
+    # Print the score breakdown, then the total
+    jal print_breakdown
+    move $a0, $s1
+    jal print_total
+
+    lw $s1, 0($sp)
+    lw $s0, 4($sp)
+    lw $ra, 8($sp)
+    addiu $sp, $sp, 12
+    jr $ra
+
+# print_result (win/loss)
+# args: $a0 = 1 if won, 0 if lost
+# Prints the win/lose message and plays SND_WIN or SND_LOSE.
+print_result:
+    addiu $sp, $sp, -4
+    sw $ra, 0($sp)
+    beqz $a0, print_result_loss
     li $v0, 4
     la $a0, winText
     syscall
@@ -194,8 +259,8 @@ end_game:
     syscall
     li $a0, SND_WIN
     jal play_sound
-    j end_game_history
-end_game_loss:
+    j print_result_done
+print_result_loss:
     li $v0, 4
     la $a0, loseText
     syscall
@@ -207,36 +272,32 @@ end_game_loss:
     syscall
     li $a0, SND_LOSE
     jal play_sound
-end_game_history:
-    jal print_history
-    move $a0, $s0
-    jal compute_score
-    move $s1, $v0
+print_result_done:
+    lw $ra, 0($sp)
+    addiu $sp, $sp, 4
+    jr $ra
 
+# print_breakdown: no args
+# Prints the score parts stored by compute_score, so call it after.
+print_breakdown:
+    addiu $sp, $sp, -4
+    sw $ra, 0($sp)
+
+    # Win bonus
     li $v0, 4
     la $a0, winBonusText
     syscall
-    li $a0, 0
-    beqz $s0, end_game_print_win_bonus
-    li $a0, WIN_BONUS
-end_game_print_win_bonus:
     li $v0, 1
+    lw $a0, scoreWin
     syscall
     jal print_newline
 
+    # Unused guesses
     li $v0, 4
     la $a0, unusedText
     syscall
-    li $t0, 0
-    beqz $s0, end_game_unused_count
-    lw $t0, maxGuesses
-    lw $t1, guessCount
-    subu $t0, $t0, $t1
-    bgez $t0, end_game_unused_count
-    move $t0, $zero
-end_game_unused_count:
-    move $a0, $t0
     li $v0, 1
+    lw $a0, scoreUnusedCount
     syscall
     li $v0, 4
     la $a0, timesText
@@ -247,136 +308,82 @@ end_game_unused_count:
     li $v0, 4
     la $a0, equalsText
     syscall
-    lw $t0, maxGuesses
-    lw $t1, guessCount
-    subu $t0, $t0, $t1
-    bgez $t0, end_game_unused_nonnegative
-    move $t0, $zero
-end_game_unused_nonnegative:
-    bnez $s0, end_game_unused_product
-    move $t0, $zero
-end_game_unused_product:
-    li $t1, UNUSED_BONUS
-    mult $t0, $t1
-    mflo $a0
     li $v0, 1
+    lw $a0, scoreUnusedPoints
     syscall
     jal print_newline
 
+    # Lie bonus
     li $v0, 4
     la $a0, lieBonusText
     syscall
-    li $a0, 0
-    lw $t0, lieCalled
-    beqz $t0, end_game_print_lie_bonus
-    li $a0, LIE_BONUS
-end_game_print_lie_bonus:
     li $v0, 1
+    lw $a0, scoreLie
     syscall
     jal print_newline
 
+    # Difficulty multiplier
     li $v0, 4
     la $a0, difficultyText
     syscall
     li $v0, 1
-    lw $a0, difficulty
+    lw $a0, scoreMult
     syscall
-    lw $t0, difficulty
+    lw $t0, scoreMult
     li $t1, EASY
-    beq $t0, $t1, end_game_easy
+    beq $t0, $t1, print_breakdown_easy
     li $t1, HARD
-    beq $t0, $t1, end_game_hard
+    beq $t0, $t1, print_breakdown_hard
     la $a0, normalText
-    j end_game_print_difficulty
-end_game_easy:
+    j print_breakdown_difficulty
+print_breakdown_easy:
     la $a0, easyText
-    j end_game_print_difficulty
-end_game_hard:
+    j print_breakdown_difficulty
+print_breakdown_hard:
     la $a0, hardText
-end_game_print_difficulty:
+print_breakdown_difficulty:
     li $v0, 4
     syscall
     jal print_newline
+
+    lw $ra, 0($sp)
+    addiu $sp, $sp, 4
+    jr $ra
+
+# print_total (score)
+# args: $a0 = total score
+# Prints the total and updates bestScore if it was beaten.
+print_total:
+    addiu $sp, $sp, -8
+    sw $ra, 4($sp)
+    sw $s0, 0($sp)
+    move $s0, $a0
 
     li $v0, 4
     la $a0, totalText
     syscall
     li $v0, 1
-    move $a0, $s1
+    move $a0, $s0
     syscall
     jal print_newline
 
     lw $t0, bestScore
-    ble $s1, $t0, end_game_done
-    sw $s1, bestScore
+    ble $s0, $t0, print_total_done
+    sw $s0, bestScore
     li $v0, 4
     la $a0, newBestText
     syscall
-end_game_done:
-    lw $s1, 0($sp)
-    lw $s0, 4($sp)
-    lw $ra, 8($sp)
-    addiu $sp, $sp, 12
+print_total_done:
+    lw $s0, 0($sp)
+    lw $ra, 4($sp)
+    addiu $sp, $sp, 8
     jr $ra
 
+# print_newline ()
+# Prints a single newline.
 print_newline:
     li $v0, 4
     la $a0, newlineText
     syscall
     jr $ra
 
-# Standalone test driver. Remove this section in the integrated project.
-# If your project already defines play_sound, remove the stub below.
-.globl main
-main:
-    li $t0, 40
-    sw $t0, guesses
-    li $t0, 70
-    sw $t0, guesses+4
-    li $t0, 55
-    sw $t0, guesses+8
-    li $t0, 48
-    sw $t0, guesses+12
-    li $t0, 1
-    sw $t0, hints
-    li $t0, -1
-    sw $t0, hints+4
-    li $t0, 1
-    sw $t0, hints+8
-    li $t0, -1
-    sw $t0, hints+12
-    li $t0, 4
-    sw $t0, guessCount
-    li $t0, 2
-    sw $t0, lieIndex
-    sw $t0, difficulty
-    li $t0, 10
-    sw $t0, maxGuesses
-    li $t0, 1
-    sw $t0, lieCalled
-    li $t0, 60
-    sw $t0, secret
-    li $v0, 4
-    la $a0, testOneText
-    syscall
-    jal print_round_summary
-    li $a0, 1
-    jal end_game
-
-    li $t0, 9
-    sw $t0, lieIndex
-    li $t0, 0
-    sw $t0, lieCalled
-    li $v0, 4
-    la $a0, testTwoText
-    syscall
-    jal print_round_summary
-    li $a0, 0
-    jal end_game
-    li $v0, 10
-    syscall
-
-# Standalone no-op substitute for the shared sound routine.
-play_sound:
-    li $v0, 10
-    syscall
